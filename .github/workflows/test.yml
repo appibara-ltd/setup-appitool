@@ -98,3 +98,14 @@ jobs:
           echo "Installed ${INSTALLED}"
           [ "$(appitool --version)" = "${INSTALLED}" ]
           aptl --help > /dev/null
+
+  no-attestations-permission:
+    name: ubuntu-latest (no attestations permission)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup appitool
+        uses: ./
