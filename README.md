@@ -17,7 +17,7 @@ jobs:
 
       - uses: appibara-ltd/setup-appitool@v1
         with:
-          version: 0.12.5
+          version: 0.12.6
 
       - run: appitool flow ios ...
 ```
@@ -26,7 +26,7 @@ jobs:
 
 | Input | Default | Description |
 | --- | --- | --- |
-| `version` | `latest` | appitool version, such as `0.12.5` or `v0.12.5`. `latest` resolves the newest release. Pin a version for reproducible builds. |
+| `version` | `latest` | appitool version, such as `0.12.6` or `v0.12.6`. `latest` resolves the newest release. Pin a version for reproducible builds. |
 | `token` | `${{ github.token }}` | GitHub token for the GitHub API (avoids rate limits) and attestation verification. |
 | `cache` | `false` | Cache the binary with `actions/cache`, keyed by version, OS and architecture. Off by default: a cache hit skips the checksum and attestation checks, so the binary is only as trustworthy as the repository's cache. |
 | `verify-attestation` | `true` | Verify the build provenance with `gh attestation verify --signer-workflow appibara-ltd/appitool/.github/workflows/release.yml`. Skipped with a notice when `gh` or the token is unavailable. |

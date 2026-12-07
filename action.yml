@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: appitool version to install, such as `0.12.5` or `v0.12.5`. `latest` resolves the newest release.
+    description: appitool version to install, such as `0.12.6` or `v0.12.6`. `latest` resolves the newest release.
     required: false
     default: latest
   token:
