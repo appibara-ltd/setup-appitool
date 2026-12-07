@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-26]
-        version: [latest, 0.12.5]
+        version: [latest, 0.12.5, 0.12.4]
         cache: ["true", "false"]
     steps:
       - uses: actions/checkout@v7
