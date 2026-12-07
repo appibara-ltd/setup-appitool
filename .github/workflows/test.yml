@@ -1,0 +1,46 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  test:
+    name: ${{ matrix.os }} (${{ matrix.version }}, cache ${{ matrix.cache }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-26]
+        version: [latest, 0.12.5]
+        cache: ["true", "false"]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup appitool
+        id: setup
+        uses: ./
+        with:
+          version: ${{ matrix.version }}
+          cache: ${{ matrix.cache }}
+
+      - name: Check installed binaries
+        shell: bash
+        env:
+          EXPECTED: ${{ matrix.version }}
+          INSTALLED: ${{ steps.setup.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "Installed ${INSTALLED} (cache hit: ${{ steps.setup.outputs.cache-hit }})"
+          if [ "${EXPECTED}" != "latest" ] && [ "${EXPECTED}" != "${INSTALLED}" ]; then
+            echo "::error::Expected ${EXPECTED}, got ${INSTALLED}"
+            exit 1
+          fi
+          [ "$(appitool --version)" = "${INSTALLED}" ]
+          aptl --help > /dev/null

@@ -1,0 +1,153 @@
+name: Setup appitool
+description: Install a pinned appitool release, verify its checksum and build provenance, and add it to PATH.
+author: Appibara Ltd.
+branding:
+  icon: terminal
+  color: gray-dark
+
+inputs:
+  version:
+    description: appitool version to install, such as `0.12.5` or `v0.12.5`. `latest` resolves the newest release.
+    required: false
+    default: latest
+  token:
+    description: GitHub token used for the GitHub API (avoids rate limits) and attestation verification.
+    required: false
+    default: ${{ github.token }}
+  cache:
+    description: Cache the binary with actions/cache, keyed by version, OS and architecture. Off by default so every run verifies the release; a cache hit skips the checksum and attestation checks.
+    required: false
+    default: "false"
+  verify-attestation:
+    description: Verify the GitHub build provenance attestation with `gh attestation verify` when `gh` is available.
+    required: false
+    default: "true"
+
+outputs:
+  version:
+    description: Installed appitool version, without the `v` prefix.
+    value: ${{ steps.resolve.outputs.version }}
+  path:
+    description: Directory that contains the `appitool` and `aptl` binaries.
+    value: ${{ steps.resolve.outputs.dir }}
+  cache-hit:
+    description: Whether the binary was restored from the cache.
+    value: ${{ steps.cache.outputs.cache-hit == 'true' }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve version and platform
+      id: resolve
+      shell: bash
+      env:
+        INPUT_VERSION: ${{ inputs.version }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        REPO="appibara-ltd/appitool"
+
+        case "${RUNNER_OS}-${RUNNER_ARCH}" in
+          macOS-ARM64) ASSET="appitool-darwin-arm64.tar.gz" ;;
+          Linux-X64)   ASSET="appitool-linux-x86_64.tar.gz" ;;
+          Linux-ARM64) ASSET="appitool-linux-arm64.tar.gz" ;;
+          *)
+            echo "::error::appitool supports macOS arm64 and Linux x64/arm64 runners, not ${RUNNER_OS} ${RUNNER_ARCH}."
+            exit 1
+            ;;
+        esac
+
+        VERSION="$(echo "${INPUT_VERSION}" | tr -d '[:space:]')"
+        if [ -z "${VERSION}" ] || [ "${VERSION}" = "latest" ]; then
+          AUTH=()
+          [ -n "${GITHUB_TOKEN}" ] && AUTH=(-H "Authorization: Bearer ${GITHUB_TOKEN}")
+          TAG="$(curl -fsSL ${AUTH[@]+"${AUTH[@]}"} -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${REPO}/releases/latest" \
+            | sed -n 's/^[[:space:]]*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1)"
+          if [ -z "${TAG}" ]; then
+            echo "::error::Could not resolve the latest appitool release."
+            exit 1
+          fi
+          VERSION="${TAG}"
+        fi
+        VERSION="${VERSION#v}"
+        if ! [[ "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error::Invalid appitool version: ${INPUT_VERSION}"
+          exit 1
+        fi
+
+        DIR="${RUNNER_TOOL_CACHE}/appitool/${VERSION}/${RUNNER_ARCH}"
+        {
+          echo "version=${VERSION}"
+          echo "tag=v${VERSION}"
+          echo "asset=${ASSET}"
+          echo "dir=${DIR}"
+          echo "repo=${REPO}"
+        } >> "${GITHUB_OUTPUT}"
+
+    - name: Restore cached appitool
+      id: cache
+      if: ${{ inputs.cache == 'true' }}
+      uses: actions/cache@v6
+      with:
+        path: ${{ steps.resolve.outputs.dir }}
+        key: appitool-${{ steps.resolve.outputs.version }}-${{ runner.os }}-${{ runner.arch }}
+
+    - name: Download and verify appitool
+      if: ${{ steps.cache.outputs.cache-hit != 'true' }}
+      shell: bash
+      env:
+        REPO: ${{ steps.resolve.outputs.repo }}
+        TAG: ${{ steps.resolve.outputs.tag }}
+        ASSET: ${{ steps.resolve.outputs.asset }}
+        DIR: ${{ steps.resolve.outputs.dir }}
+        VERIFY_ATTESTATION: ${{ inputs.verify-attestation }}
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        set -euo pipefail
+        TMP="$(mktemp -d)"
+        trap 'rm -rf "${TMP}"' EXIT
+        BASE="https://github.com/${REPO}/releases/download/${TAG}"
+
+        echo "Downloading ${ASSET} (${TAG})"
+        curl -fsSL --retry 3 "${BASE}/${ASSET}" -o "${TMP}/${ASSET}"
+        curl -fsSL --retry 3 "${BASE}/checksums.txt" -o "${TMP}/checksums.txt"
+
+        EXPECTED="$(awk -v a="${ASSET}" '$2 == a { print $1 }' "${TMP}/checksums.txt")"
+        if [ -z "${EXPECTED}" ]; then
+          echo "::error::${ASSET} is not listed in checksums.txt for ${TAG}."
+          exit 1
+        fi
+        if command -v sha256sum >/dev/null 2>&1; then
+          ACTUAL="$(sha256sum "${TMP}/${ASSET}" | awk '{ print $1 }')"
+        else
+          ACTUAL="$(shasum -a 256 "${TMP}/${ASSET}" | awk '{ print $1 }')"
+        fi
+        if [ "${EXPECTED}" != "${ACTUAL}" ]; then
+          echo "::error::Checksum mismatch for ${ASSET}: expected ${EXPECTED}, got ${ACTUAL}."
+          exit 1
+        fi
+        echo "SHA256 verified"
+
+        if [ "${VERIFY_ATTESTATION}" = "true" ]; then
+          if command -v gh >/dev/null 2>&1 && [ -n "${GH_TOKEN}" ]; then
+            gh attestation verify "${TMP}/${ASSET}" --repo "${REPO}" \
+              --signer-workflow "${REPO}/.github/workflows/release.yml"
+          else
+            echo "::notice::Skipping attestation verification: gh CLI or token not available."
+          fi
+        fi
+
+        mkdir -p "${DIR}"
+        tar -xzf "${TMP}/${ASSET}" -C "${DIR}"
+        chmod +x "${DIR}/appitool"
+        ln -sf appitool "${DIR}/aptl"
+
+    - name: Add appitool to PATH
+      shell: bash
+      env:
+        DIR: ${{ steps.resolve.outputs.dir }}
+      run: |
+        set -euo pipefail
+        echo "${DIR}" >> "${GITHUB_PATH}"
+        "${DIR}/appitool" --version
