@@ -132,13 +132,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Create a Package.resolved and package checkouts
+      - name: Create a Package.resolved
         run: |
           set -euo pipefail
           mkdir -p App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
           echo "{\"run\": \"${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\"}" > App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
-          mkdir -p ~/.appitool/ios/com.example.app/SourcePackages/checkouts
-          echo "${GITHUB_RUN_ID}" > ~/.appitool/ios/com.example.app/SourcePackages/checkouts/marker
 
       - name: Setup appitool
         id: setup
@@ -148,6 +146,14 @@ jobs:
 
       - name: Expect a cache miss
         run: '[ "${{ steps.setup.outputs.spm-cache-hit }}" = "false" ]'
+
+      # Written after setup, like a build that resolves packages: a restore-keys
+      # fallback to an older run's cache must not overwrite it.
+      - name: Create package checkouts
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.appitool/ios/com.example.app/SourcePackages/checkouts
+          echo "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" > ~/.appitool/ios/com.example.app/SourcePackages/checkouts/marker
 
   spm-cache-restore:
     name: ubuntu-latest (SPM cache restore)
@@ -174,4 +180,4 @@ jobs:
         run: |
           set -euo pipefail
           [ "${{ steps.setup.outputs.spm-cache-hit }}" = "true" ]
-          [ "$(cat ~/.appitool/ios/com.example.app/SourcePackages/checkouts/marker)" = "${GITHUB_RUN_ID}" ]
+          [ "$(cat ~/.appitool/ios/com.example.app/SourcePackages/checkouts/marker)" = "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]
