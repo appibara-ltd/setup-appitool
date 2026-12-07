@@ -61,7 +61,7 @@ Resolving and cloning Swift packages is often the slowest part of a fresh iOS bu
   with:
     cache-spm: true
 
-- run: appitool flow ios internal
+- run: appitool flow ios -d appstore
 ```
 
 - The cache is restored when the action runs and saved by `actions/cache` when the job ends, after the build has resolved the packages.
