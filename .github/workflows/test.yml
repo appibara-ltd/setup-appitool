@@ -10,6 +10,8 @@ on:
     paths-ignore:
       - "**.md"
       - LICENSE
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC: catch new appitool releases and runner image changes
   workflow_dispatch:
 
 permissions:
@@ -17,14 +19,36 @@ permissions:
   attestations: read
 
 jobs:
+  versions:
+    name: Resolve versions
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - name: List the latest 3 appitool releases
+        id: list
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          LIST="$(gh release list --repo appibara-ltd/appitool --exclude-drafts --exclude-pre-releases \
+            --limit 3 --json tagName --jq '["latest"] + [.[].tagName | ltrimstr("v")] | tostring')"
+          if [ "${LIST}" = '["latest"]' ]; then
+            echo "::error::No appitool releases found."
+            exit 1
+          fi
+          echo "Versions: ${LIST}"
+          echo "list=${LIST}" >> "${GITHUB_OUTPUT}"
+
   test:
     name: ${{ matrix.os }} (${{ matrix.version }}, cache ${{ matrix.cache }})
+    needs: versions
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-26]
-        version: [latest, 0.12.5, 0.12.4]
+        os: [ubuntu-latest, ubuntu-24.04-arm, ubuntu-26.04-arm, macos-latest]
+        version: ${{ fromJSON(needs.versions.outputs.list) }}
         cache: ["true", "false"]
     steps:
       - uses: actions/checkout@v7
@@ -48,5 +72,29 @@ jobs:
             echo "::error::Expected ${EXPECTED}, got ${INSTALLED}"
             exit 1
           fi
+          [ "$(appitool --version)" = "${INSTALLED}" ]
+          aptl --help > /dev/null
+
+  alpine:
+    name: alpine (latest)
+    runs-on: ubuntu-latest
+    container: alpine:latest
+    steps:
+      - name: Install action dependencies
+        run: apk add --no-cache bash curl tar github-cli
+
+      - uses: actions/checkout@v7
+
+      - name: Setup appitool
+        id: setup
+        uses: ./
+
+      - name: Check installed binaries
+        shell: bash
+        env:
+          INSTALLED: ${{ steps.setup.outputs.version }}
+        run: |
+          set -euo pipefail
+          echo "Installed ${INSTALLED}"
           [ "$(appitool --version)" = "${INSTALLED}" ]
           aptl --help > /dev/null

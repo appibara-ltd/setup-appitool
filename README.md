@@ -53,6 +53,20 @@ jobs:
 
 Intel macOS and Windows runners are not supported.
 
+## Container jobs
+
+The Linux binary is static (musl), so it also runs in minimal images such as Alpine. The action itself needs `bash`, `curl` and `tar` in the container, plus `gh` for attestation verification (skipped with a notice without it):
+
+```yaml
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    container: alpine:latest
+    steps:
+      - run: apk add --no-cache bash curl tar github-cli
+      - uses: appibara-ltd/setup-appitool@v1
+```
+
 ## Permissions
 
 Attestation verification reads attestations through the GitHub API. If your workflow sets `permissions`, include `attestations: read`.
