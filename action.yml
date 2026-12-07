@@ -22,6 +22,14 @@ inputs:
     description: Verify the GitHub build provenance attestation with `gh attestation verify` when `gh` is available.
     required: false
     default: "true"
+  cache-spm:
+    description: Cache Swift Package Manager checkouts (`~/.appitool/ios/*/SourcePackages`, appitool 0.12.6+) with actions/cache, keyed by the hash of the files matched by `spm-resolved-files`. Restored now, saved when the job ends.
+    required: false
+    default: "false"
+  spm-resolved-files:
+    description: Glob of the `Package.resolved` files whose hash keys the SPM cache.
+    required: false
+    default: "**/xcshareddata/swiftpm/Package.resolved"
 
 outputs:
   version:
@@ -33,6 +41,9 @@ outputs:
   cache-hit:
     description: Whether the binary was restored from the cache.
     value: ${{ steps.cache.outputs.cache-hit == 'true' }}
+  spm-cache-hit:
+    description: Whether the SPM checkouts were restored from an exact cache key match.
+    value: ${{ steps.spm-cache.outputs.cache-hit == 'true' }}
 
 runs:
   using: composite
@@ -151,3 +162,32 @@ runs:
         set -euo pipefail
         echo "${DIR}" >> "${GITHUB_PATH}"
         "${DIR}/appitool" --version
+
+    - name: Resolve SPM cache key
+      id: spm
+      if: ${{ inputs.cache-spm == 'true' }}
+      shell: bash
+      env:
+        RESOLVED_HASH: ${{ hashFiles(inputs.spm-resolved-files) }}
+        RESOLVED_FILES: ${{ inputs.spm-resolved-files }}
+        VERSION: ${{ steps.resolve.outputs.version }}
+      run: |
+        set -euo pipefail
+        IFS=. read -r MAJOR MINOR PATCH <<< "${VERSION%%[-+]*}"
+        if (( MAJOR * 1000000 + MINOR * 1000 + PATCH < 12006 )); then
+          echo "::warning::appitool ${VERSION} keeps Swift packages inside DerivedData; cache-spm needs 0.12.6 or newer."
+        fi
+        if [ -z "${RESOLVED_HASH}" ]; then
+          echo "::warning::No files match '${RESOLVED_FILES}'; skipping the SPM cache."
+          exit 0
+        fi
+        echo "key=appitool-spm-${RUNNER_OS}-${RESOLVED_HASH}" >> "${GITHUB_OUTPUT}"
+
+    - name: Restore Swift package checkouts
+      id: spm-cache
+      if: ${{ steps.spm.outputs.key != '' }}
+      uses: actions/cache@v6
+      with:
+        path: ~/.appitool/ios/*/SourcePackages
+        key: ${{ steps.spm.outputs.key }}
+        restore-keys: appitool-spm-${{ runner.os }}-

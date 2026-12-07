@@ -30,6 +30,8 @@ jobs:
 | `token` | `${{ github.token }}` | GitHub token for the GitHub API (avoids rate limits) and attestation verification. |
 | `cache` | `false` | Cache the binary with `actions/cache`, keyed by version, OS and architecture. Off by default: a cache hit skips the checksum and attestation checks, so the binary is only as trustworthy as the repository's cache. |
 | `verify-attestation` | `true` | Verify the build provenance with `gh attestation verify --signer-workflow appibara-ltd/appitool/.github/workflows/release.yml`. Skipped with a notice when `gh` or the token is unavailable. |
+| `cache-spm` | `false` | Cache Swift Package Manager checkouts (`~/.appitool/ios/*/SourcePackages`, appitool 0.12.6+). See [Caching Swift packages](#caching-swift-packages). |
+| `spm-resolved-files` | `**/xcshareddata/swiftpm/Package.resolved` | Glob of the `Package.resolved` files whose hash keys the SPM cache. |
 
 ## Outputs
 
@@ -38,6 +40,7 @@ jobs:
 | `version` | Installed version, without the `v` prefix. |
 | `path` | Directory that contains `appitool` and `aptl`. |
 | `cache-hit` | Whether the binary was restored from the cache. |
+| `spm-cache-hit` | Whether the Swift package checkouts were restored from an exact cache key match. |
 
 ## Supported runners
 
@@ -48,6 +51,23 @@ jobs:
 | Linux `arm64` | `appitool-linux-arm64.tar.gz` |
 
 Intel macOS and Windows runners are not supported.
+
+## Caching Swift packages
+
+Resolving and cloning Swift packages is often the slowest part of a fresh iOS build. Since 0.12.6, appitool keeps package checkouts in `~/.appitool/ios/<BundleId>/SourcePackages`, outside DerivedData, so they can be cached on their own:
+
+```yaml
+- uses: appibara-ltd/setup-appitool@v1
+  with:
+    cache-spm: true
+
+- run: appitool flow ios internal
+```
+
+- The cache is restored when the action runs and saved by `actions/cache` when the job ends, after the build has resolved the packages.
+- The key is the hash of every `Package.resolved` matched by `spm-resolved-files`; when it changes, the newest older cache is restored and Xcode resolves only what changed.
+- Only package sources are cached, pinned by `Package.resolved`. Build products (DerivedData) are never cached, because a restored build output would end up in a signed release without being checked.
+- With no matching `Package.resolved`, the step is skipped with a warning.
 
 ## Container jobs
 

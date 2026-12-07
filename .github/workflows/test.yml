@@ -123,3 +123,55 @@ jobs:
           set -euo pipefail
           [ "$(appitool --version)" = "${INSTALLED}" ]
           aptl --help > /dev/null
+
+  spm-cache-save:
+    name: ubuntu-latest (SPM cache save)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create a Package.resolved and package checkouts
+        run: |
+          set -euo pipefail
+          mkdir -p App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          echo "{\"run\": \"${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\"}" > App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+          mkdir -p ~/.appitool/ios/com.example.app/SourcePackages/checkouts
+          echo "${GITHUB_RUN_ID}" > ~/.appitool/ios/com.example.app/SourcePackages/checkouts/marker
+
+      - name: Setup appitool
+        id: setup
+        uses: ./
+        with:
+          cache-spm: "true"
+
+      - name: Expect a cache miss
+        run: '[ "${{ steps.setup.outputs.spm-cache-hit }}" = "false" ]'
+
+  spm-cache-restore:
+    name: ubuntu-latest (SPM cache restore)
+    needs: spm-cache-save
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create the same Package.resolved
+        run: |
+          set -euo pipefail
+          mkdir -p App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+          echo "{\"run\": \"${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}\"}" > App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+
+      - name: Setup appitool
+        id: setup
+        uses: ./
+        with:
+          cache-spm: "true"
+
+      - name: Expect the saved checkouts
+        run: |
+          set -euo pipefail
+          [ "${{ steps.setup.outputs.spm-cache-hit }}" = "true" ]
+          [ "$(cat ~/.appitool/ios/com.example.app/SourcePackages/checkouts/marker)" = "${GITHUB_RUN_ID}" ]
