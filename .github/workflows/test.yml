@@ -14,8 +14,7 @@ on:
     - cron: "17 6 * * 1" # Mondays 06:17 UTC: catch new appitool releases and runner image changes
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   versions:
@@ -43,6 +42,8 @@ jobs:
     name: ${{ matrix.os }} (${{ matrix.version }}, cache ${{ matrix.cache }})
     needs: versions
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
@@ -78,6 +79,8 @@ jobs:
     name: alpine (latest)
     runs-on: ubuntu-latest
     container: alpine:latest
+    permissions:
+      contents: read
     steps:
       - name: Install action dependencies
         run: apk add --no-cache bash curl tar github-cli
@@ -95,5 +98,28 @@ jobs:
         run: |
           set -euo pipefail
           echo "Installed ${INSTALLED}"
+          [ "$(appitool --version)" = "${INSTALLED}" ]
+          aptl --help > /dev/null
+
+  no-permissions:
+    name: ubuntu-latest (no permissions)
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Download the action without a token
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: curl -fsSL "https://github.com/${REPO}/archive/${SHA}.tar.gz" | tar -xz --strip-components=1
+
+      - name: Setup appitool
+        id: setup
+        uses: ./
+
+      - name: Check installed binaries
+        env:
+          INSTALLED: ${{ steps.setup.outputs.version }}
+        run: |
+          set -euo pipefail
           [ "$(appitool --version)" = "${INSTALLED}" ]
           aptl --help > /dev/null
