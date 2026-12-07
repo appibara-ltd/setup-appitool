@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/appibara-ltd/appitool/main/logo.webp" alt="appitool" width="160">
+  <img src="https://raw.githubusercontent.com/appibara-ltd/appitool/main/banner.png" alt="appitool" width="100%" />
 </p>
 
 # setup-appitool
