@@ -9,10 +9,6 @@ Install [appitool](https://github.com/appibara-ltd/appitool) in GitHub Actions: 
 ## Usage
 
 ```yaml
-permissions:
-  contents: read
-  attestations: read
-
 jobs:
   release:
     runs-on: macos-26
@@ -66,10 +62,6 @@ jobs:
       - run: apk add --no-cache bash curl tar github-cli
       - uses: appibara-ltd/setup-appitool@v1
 ```
-
-## Permissions
-
-Attestation verification reads attestations through the GitHub API. If your workflow sets `permissions`, include `attestations: read`.
 
 ## License
 
